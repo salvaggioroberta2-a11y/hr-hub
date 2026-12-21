@@ -1,0 +1,603 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. AUTENTICAZIONE & PERMESSI HR
+// ==========================================
+
+enum HrRole {
+  SUPER_ADMIN_HR
+  HR_SPECIALIST
+}
+
+model HrUser {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  name             String
+  passwordHash     String
+  role             HrRole    @default(HR_SPECIALIST)
+  isActive         Boolean   @default(true)
+  twoFactorEnabled Boolean   @default(false)
+  twoFactorSecret  String?
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  companyPermissions HrUserCompanyPermission[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+}
+
+model Company {
+  id              String   @id @default(cuid())
+  name            String
+  legalName       String?
+  logoUrl         String?
+  primaryColor    String   @default("#0f172a")
+  secondaryColor  String   @default("#3b82f6")
+  factorialApiKey String?
+  aiEnabled       Boolean  @default(true)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  userPermissions HrUserCompanyPermission[]
+  locations       Location[]
+  departments     Department[]
+  offices         Office[]
+  people          Person[]
+  auditLogs       AuditLog[]
+}
+
+model HrUserCompanyPermission {
+  id        String   @id @default(cuid())
+  userId    String
+  companyId String
+  canWrite  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user    HrUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+}
+
+// ==========================================
+// 2. STRUTTURA AZIENDALE & ANAGRAFICA PERSONE
+// ==========================================
+
+model Location {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  address   String?
+  createdAt DateTime @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  people  Person[]
+
+  @@unique([companyId, name])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  createdAt DateTime @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  people  Person[]
+
+  @@unique([companyId, name])
+}
+
+model Office {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  createdAt DateTime @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  people  Person[]
+
+  @@unique([companyId, name])
+}
+
+enum Seniority {
+  JUNIOR
+  MIDDLE
+  SENIOR
+}
+
+model Person {
+  id               String     @id @default(cuid())
+  companyId        String
+  factorialId      String?
+  firstName        String
+  lastName         String
+  email            String
+  roleTitle        String?
+  seniority        Seniority?
+  locationId       String?
+  departmentId     String?
+  officeId         String?
+  managerName      String?
+  buddyName        String?
+  hireDate         DateTime?
+  priorExperience  String?
+  documentedSkills String?
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location   Location?   @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  office     Office?     @relation(fields: [officeId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, email])
+  @@index([companyId])
+}
+
+// ==========================================
+// 3. AUDIT LOG & NOTIFICHE INTERNE
+// ==========================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  companyId String?
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  user    HrUser?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  user HrUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 4. LIBRERIE CENTRALIZZATE (FASE 2)
+// ==========================================
+
+enum CompetencyCategory {
+  HARD
+  SOFT
+  ORGANIZZATIVA
+  DIGITALE
+  MANAGERIALE
+  TRASVERSALE
+}
+
+model Role {
+  id                     String   @id @default(cuid())
+  companyId              String?  // null = libreria comune condivisa
+  name                   String
+  department             String?
+  description            String?
+  purpose                String?
+  responsibilities       String?
+  operationalActivities  String?
+  tools                  String?
+  referenceProcedures    String?
+  suggestedOnboarding    String?
+  suggestedKpis          String?
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  competencySuggestions RoleCompetencySuggestion[]
+  activities            ActivityObjective[]
+
+  @@index([companyId])
+}
+
+model Competency {
+  id                    String             @id @default(cuid())
+  companyId             String?            // null = libreria comune condivisa
+  code                  String?            @unique
+  name                  String
+  category              CompetencyCategory @default(HARD)
+  area                  String?
+  definition            String?
+  description           String?
+  observableIndicators  String?
+  requiredEvidences     String?
+  professionalStandards String?
+  normativeReferences   String?
+  trainingResources     String?
+  version               Int                @default(1)
+  isActive              Boolean            @default(true)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  levels          CompetencyLevel[]
+  roleSuggestions RoleCompetencySuggestion[]
+  activities      ActivityObjective[]
+
+  @@index([companyId, category])
+}
+
+model CompetencyLevel {
+  id                    String  @id @default(cuid())
+  competencyId          String
+  level                 Int     // 1..5
+  label                 String  // Base, Operativo, Autonomo, Avanzato, Esperto/Leader
+  behavioralExpectation String
+
+  competency Competency @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+
+  @@unique([competencyId, level])
+}
+
+model RoleCompetencySuggestion {
+  id             String     @id @default(cuid())
+  roleId         String
+  competencyId   String
+  seniority      Seniority?
+  suggestedLevel Int        @default(3) // 1..5
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  competency Competency @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, competencyId, seniority])
+}
+
+enum OnboardingPeriod {
+  DAYS_30
+  DAYS_60
+  DAYS_90
+}
+
+model ActivityObjective {
+  id                   String            @id @default(cuid())
+  companyId            String?           // null = libreria comune condivisa
+  title                String
+  description          String?
+  expectedResult       String?
+  kpi                  String?
+  targetValue          String?
+  unitOfMeasure        String?
+  verificationMethod   String?
+  requiredEvidences    String?
+  suggestedPeriod      OnboardingPeriod?
+  suggestedAutonomy    Int?              // 1..5
+  documentResources    String?
+  prerequisites        String?
+  notes                String?
+  roleId               String?
+  competencyId         String?
+  isActive             Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  role       Role?       @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  competency Competency? @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, suggestedPeriod])
+}
+
+model DocumentResource {
+  id          String   @id @default(cuid())
+  companyId   String?  // null = condivisa
+  title       String
+  category    String?
+  description String?
+  urlOrPath   String
+  version     String   @default("1.0")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// ==========================================
+// 5. ONBOARDING BUILDER 30/60/90 (FASE 3)
+// ==========================================
+
+enum OnboardingOutcome {
+  NON_VALUTATO
+  NON_RAGGIUNTO
+  PARZIALMENTE_RAGGIUNTO
+  RAGGIUNTO
+  SUPERATO
+  NON_APPLICABILE
+}
+
+model OnboardingPlan {
+  id              String   @id @default(cuid())
+  companyId       String
+  personId        String
+  roleId          String?
+  seniority       Seniority?
+  managerName     String?
+  buddyName       String?
+  hireDate        DateTime?
+  compiledDate    DateTime @default(now())
+  status          String   @default("IN_CORSO") // BOZZA, IN_CORSO, CONCLUSO
+  strengths       String?
+  developmentAreas String?
+  finalNotes      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  phases OnboardingPhase[]
+
+  @@index([companyId, personId])
+}
+
+model OnboardingPhase {
+  id        String           @id @default(cuid())
+  planId    String
+  period    OnboardingPeriod
+  status    String           @default("DA_PROGETTARE") // DA_PROGETTARE, APPROVATA, VALUTATA
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  plan  OnboardingPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  items OnboardingItem[]
+
+  @@unique([planId, period])
+}
+
+model OnboardingItem {
+  id                 String            @id @default(cuid())
+  phaseId            String
+  sourceActivityId   String?
+  title              String
+  expectedResult     String?
+  kpi                String?
+  targetValue        String?
+  dueDate            String?
+  verificationMethod String?
+  outcome            OnboardingOutcome @default(NON_VALUTATO)
+  evidences          String?
+  documentResources  String?
+  notes              String?
+  competencyNames    String?
+  expectedAutonomy   Int               @default(3) // 1..5
+  achievedAutonomy   Int?              // 1..5
+  selfEvaluation     String?
+  managerEvaluation  String?
+  hrValidation       String?
+  responsibility     String?
+  priority           String            @default("MEDIA") // ALTA, MEDIA, BASSA
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  phase OnboardingPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 6. SKILL MATRIX & GAP ANALYSIS (FASE 4)
+// ==========================================
+
+enum EvaluationState {
+  NON_VALUTATO
+  NON_APPLICABILE
+  EVIDENZE_INSUFFICIENTI
+  VALUTATO
+}
+
+model SkillMatrix {
+  id              String     @id @default(cuid())
+  companyId       String
+  personId        String
+  roleId          String?
+  seniority       Seniority?
+  referencePeriod String     // es. "2026-H1", "Q1 2026"
+  managerName     String?
+  surveyDate      DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  items SkillMatrixItem[]
+
+  @@index([companyId, personId])
+}
+
+model SkillMatrixItem {
+  id                 String          @id @default(cuid())
+  matrixId           String
+  competencyId       String
+  requiredLevel      Int             @default(3) // 1..5
+  currentLevel       Int?            // null finché non valutato
+  selfEvaluation     Int?
+  managerEvaluation  Int?
+  hrValidatedLevel   Int?
+  evaluationState    EvaluationState @default(NON_VALUTATO)
+  evidences          String?
+  notes              String?
+  developmentActions String?
+  owner              String?
+  dueDate            String?
+  priority           String          @default("MEDIA")
+  evaluationSource   String?
+  evaluatedAt        DateTime?
+  sortOrder          Int             @default(0)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  matrix  SkillMatrix         @relation(fields: [matrixId], references: [id], onDelete: Cascade)
+  history EvaluationHistory[]
+
+  @@unique([matrixId, competencyId])
+}
+
+model EvaluationHistory {
+  id               String   @id @default(cuid())
+  matrixItemId     String
+  referencePeriod  String
+  requiredLevel    Int
+  currentLevel     Int?
+  evaluationState  EvaluationState
+  evidences        String?
+  evaluationSource String?
+  recordedAt       DateTime @default(now())
+
+  matrixItem SkillMatrixItem @relation(fields: [matrixItemId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 7. PEOPLE DEVELOPMENT: PDI & FABBISOGNI (FASE 5)
+// ==========================================
+
+model DevelopmentPlan {
+  id        String   @id @default(cuid())
+  companyId String
+  personId  String
+  title     String
+  period    String   // es. "2026"
+  status    String   @default("ATTIVO") // BOZZA, ATTIVO, CONCLUSO
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  actions DevelopmentAction[]
+
+  @@index([companyId, personId])
+}
+
+model DevelopmentAction {
+  id               String   @id @default(cuid())
+  planId           String
+  competencyName   String
+  currentLevel     Int?
+  expectedLevel    Int?
+  developmentGoal  String
+  proposedAction   String
+  modality         String   // Formazione, Training on the job, Affiancamento, Coaching, Mentoring, ecc.
+  expectedResult   String?
+  kpi              String?
+  owner            String?
+  dueDate          String?
+  priority         String   @default("MEDIA")
+  status           String   @default("PIANIFICATA") // PIANIFICATA, IN_CORSO, COMPLETATA
+  evidences        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  plan DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model TrainingNeed {
+  id                     String   @id @default(cuid())
+  companyId              String
+  trainingArea           String
+  competencyName         String?
+  targetAudience         String
+  identifiedNeed         String
+  trainingObjective      String?
+  modality               String?
+  priority               String   @default("MEDIA")
+  period                 String?
+  owner                  String?
+  budget                 String?
+  effectivenessIndicator String?
+  status                 String   @default("RILEVATO") // RILEVATO, APPROVATO, IN_EROGAZIONE, CONCLUSO
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// ==========================================
+// 8. SURVEY & PEOPLE LISTENING (FASE 6)
+// ==========================================
+
+model Survey {
+  id                    String   @id @default(cuid())
+  companyId             String
+  title                 String
+  category              String   // Clima, Engagement, Onboarding, Exit, Fabbisogni, ecc.
+  description           String?
+  isAnonymous           Boolean  @default(true)
+  minResponsesThreshold Int      @default(5)
+  publicToken           String   @unique
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  questions SurveyQuestion[]
+  responses SurveyResponse[]
+
+  @@index([companyId])
+}
+
+model SurveyQuestion {
+  id         String  @id @default(cuid())
+  surveyId   String
+  text       String
+  type       String  // RISPOSTA_APERTA, SCELTA_SINGOLA, LIKERT_5, NPS, SI_NO
+  options    String? // JSON array per scelte
+  isRequired Boolean @default(true)
+  sortOrder  Int     @default(0)
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+}
+
+model SurveyResponse {
+  id          String   @id @default(cuid())
+  surveyId    String
+  answersJson String   // Risposte separate tecnicamente da qualsiasi identità
+  submittedAt DateTime @default(now())
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 9. ASSISTENTE AI, TEMPLATE & FACTORIAL (FASI 7-9)
+// ==========================================
+
+model AiDraft {
+  id         String   @id @default(cuid())
+  companyId  String?
+  module     String   // ROLE, COMPETENCY, ONBOARDING, SKILL_MATRIX, PDI, SURVEY, FEEDBACK
+  prompt     String
+  content    String
+  status     String   @default("BOZZA") // BOZZA, APPROVATO, RIFIUTATO
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Template {
+  id          String   @id @default(cuid())
+  companyId   String?
+  type        String   // ONBOARDING, SKILL_MATRIX, PDI, SURVEY, PROMPT
+  name        String
+  description String?
+  contentJson String
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model FactorialSyncLog {
+  id        String   @id @default(cuid())
+  companyId String
+  direction String   // INBOUND, OUTBOUND
+  entity    String   // EMPLOYEES, COMPANIES, DOCUMENTS
+  status    String   // SUCCESS, ERROR
+  message   String
+  syncedAt  DateTime @default(now())
+}

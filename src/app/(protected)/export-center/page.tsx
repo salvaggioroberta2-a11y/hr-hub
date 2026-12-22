@@ -18,6 +18,7 @@ export default function ExportCenterPage() {
   const [packType, setPackType] = useState('ONBOARDING');
   const [result, setResult] = useState<{ prompt: string; markdown: string; json: unknown } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [factorialApiKey, setFactorialApiKey] = useState('');
   const [syncMsg, setSyncMsg] = useState('');
 
   useEffect(() => {
@@ -39,15 +40,21 @@ export default function ExportCenterPage() {
     if (res.ok) setResult(await res.json());
   }
 
-  async function handleTestFactorial() {
-    setSyncMsg('Verifica connessione in corso...');
+  async function handleFactorial(action: 'test' | 'import') {
+    setSyncMsg(action === 'import' ? 'Importazione dipendenti in corso...' : 'Verifica connessione in corso...');
     const res = await fetch('/api/factorial/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ companyId }),
+      body: JSON.stringify({ companyId, apiKey: factorialApiKey || undefined, action }),
     });
     const data = await res.json();
-    setSyncMsg(res.ok ? `Connessione OK (${data.employeesCount} dipendenti letti)` : `Errore: ${data.error}`);
+    if (!res.ok) {
+      setSyncMsg(`Errore: ${data.error}`);
+    } else if (action === 'import') {
+      setSyncMsg(`Importazione completata: ${data.importedCount} dipendenti salvati in Persone.`);
+    } else {
+      setSyncMsg(`Connessione OK (${data.employeesCount} dipendenti letti da Factorial).`);
+    }
   }
 
   function handleCopyPrompt() {
@@ -145,14 +152,29 @@ export default function ExportCenterPage() {
         <p className="text-xs text-slate-500">
           Verifica la connessione reale verso <code>https://api.factorialhr.com/api/v1/employees</code>.
         </p>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleTestFactorial}
-            className="px-4 py-2 border border-slate-300 text-sm font-medium rounded-lg hover:bg-slate-50"
-          >
-            Test connessione Factorial
-          </button>
-          {syncMsg && <span className="text-xs text-slate-700">{syncMsg}</span>}
+        <div className="space-y-3">
+          <input
+            type="password"
+            placeholder="Incolla qui la API Key di Factorial (viene salvata lato server per l'azienda selezionata)"
+            value={factorialApiKey}
+            onChange={(e) => setFactorialApiKey(e.target.value)}
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => handleFactorial('test')}
+              className="px-4 py-2 border border-slate-300 text-sm font-medium rounded-lg hover:bg-slate-50"
+            >
+              Test connessione Factorial
+            </button>
+            <button
+              onClick={() => handleFactorial('import')}
+              className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
+            >
+              Importa dipendenti da Factorial
+            </button>
+            {syncMsg && <span className="text-xs text-slate-700">{syncMsg}</span>}
+          </div>
         </div>
       </div>
     </div>

@@ -6,11 +6,18 @@ export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
 
-  const { companyId } = await req.json();
+  const { companyId, apiKey, action = 'test' } = await req.json();
   if (!companyId) return NextResponse.json({ error: 'companyId richiesto' }, { status: 400 });
 
-  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  let company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) return NextResponse.json({ error: 'Azienda non trovata' }, { status: 404 });
+
+  if (apiKey && typeof apiKey === 'string' && apiKey.trim()) {
+    company = await prisma.company.update({
+      where: { id: companyId },
+      data: { factorialApiKey: apiKey.trim() },
+    });
+  }
 
   if (!company.factorialApiKey) {
     await prisma.factorialSyncLog.create({
@@ -23,7 +30,7 @@ export async function POST(req: NextRequest) {
       },
     });
     return NextResponse.json(
-      { error: 'API Key Factorial non configurata. Inseriscila nelle impostazioni aziendali.' },
+      { error: 'API Key Factorial non configurata. Incollala nel campo sopra.' },
       { status: 400 }
     );
   }
@@ -45,7 +52,33 @@ export async function POST(req: NextRequest) {
     }
 
     const employees = await res.json();
-    const count = Array.isArray(employees) ? employees.length : 0;
+    const list = Array.isArray(employees) ? employees : [];
+    let importedCount = 0;
+
+    if (action === 'import') {
+      for (const emp of list) {
+        const email = (emp.email || emp.login_email || '').toLowerCase().trim();
+        if (!email) continue;
+        await prisma.person.upsert({
+          where: { companyId_email: { companyId: company.id, email } },
+          update: {
+            factorialId: String(emp.id),
+            firstName: emp.first_name || 'Nome',
+            lastName: emp.last_name || 'Cognome',
+            roleTitle: emp.role || undefined,
+          },
+          create: {
+            companyId: company.id,
+            factorialId: String(emp.id),
+            firstName: emp.first_name || 'Nome',
+            lastName: emp.last_name || 'Cognome',
+            email,
+            roleTitle: emp.role || null,
+          },
+        });
+        importedCount++;
+      }
+    }
 
     await prisma.factorialSyncLog.create({
       data: {
@@ -53,11 +86,14 @@ export async function POST(req: NextRequest) {
         direction: 'INBOUND',
         entity: 'EMPLOYEES',
         status: 'SUCCESS',
-        message: `Connessione verificata. Dipendenti letti da Factorial: ${count}`,
+        message:
+          action === 'import'
+            ? `Importati/aggiornati ${importedCount} dipendenti da Factorial.`
+            : `Connessione verificata. Dipendenti letti da Factorial: ${list.length}`,
       },
     });
 
-    return NextResponse.json({ ok: true, employeesCount: count });
+    return NextResponse.json({ ok: true, employeesCount: list.length, importedCount });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Errore di rete verso Factorial';
     await prisma.factorialSyncLog.create({

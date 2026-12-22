@@ -14,7 +14,9 @@ const PACKS = [
 
 export default function ExportCenterPage() {
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
+  const [people, setPeople] = useState<{ id: string; companyId: string; firstName: string; lastName: string }[]>([]);
   const [companyId, setCompanyId] = useState('');
+  const [personId, setPersonId] = useState('');
   const [packType, setPackType] = useState('ONBOARDING');
   const [result, setResult] = useState<{ prompt: string; markdown: string; json: unknown } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -22,20 +24,26 @@ export default function ExportCenterPage() {
   const [syncMsg, setSyncMsg] = useState('');
 
   useEffect(() => {
-    fetch('/api/companies')
-      .then((r) => r.json())
-      .then((d) => {
-        const c = d.companies || [];
-        setCompanies(c);
-        if (c.length > 0) setCompanyId(c[0].id);
+    Promise.all([fetch('/api/companies'), fetch('/api/people')])
+      .then(async ([cRes, pRes]) => {
+        if (cRes.ok) {
+          const c = (await cRes.json()).companies || [];
+          setCompanies(c);
+          if (c.length > 0) setCompanyId(c[0].id);
+        }
+        if (pRes.ok) {
+          setPeople((await pRes.json()).people || []);
+        }
       });
   }, []);
+
+  const filteredPeople = people.filter((p) => !companyId || p.companyId === companyId);
 
   async function handleGeneratePack() {
     const res = await fetch('/api/export/pack', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ packType, companyId }),
+      body: JSON.stringify({ packType, companyId, personId: personId || undefined }),
     });
     if (res.ok) setResult(await res.json());
   }
@@ -77,15 +85,30 @@ export default function ExportCenterPage() {
         <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
           <Share2 className="w-4 h-4" /> Genera Factorial One Export Pack & Prompt
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <select
             value={companyId}
-            onChange={(e) => setCompanyId(e.target.value)}
+            onChange={(e) => {
+              setCompanyId(e.target.value);
+              setPersonId('');
+            }}
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
           >
             {companies.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={personId}
+            onChange={(e) => setPersonId(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+          >
+            <option value="">Intera azienda (aggregato)</option>
+            {filteredPeople.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.firstName} {p.lastName}
               </option>
             ))}
           </select>
@@ -104,7 +127,7 @@ export default function ExportCenterPage() {
             onClick={handleGeneratePack}
             className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
           >
-            Genera Pack & Prompt per Factorial One
+            Genera Pack & Prompt
           </button>
         </div>
 

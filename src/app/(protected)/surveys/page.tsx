@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ClipboardList, Plus, Link as LinkIcon, ShieldCheck } from 'lucide-react';
+import { ClipboardList, Plus, Link as LinkIcon, ShieldCheck, BarChart2, X } from 'lucide-react';
 
 interface Survey {
   id: string;
@@ -22,6 +22,12 @@ export default function SurveysPage() {
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [questionText, setQuestionText] = useState('');
   const [questionType, setQuestionType] = useState<'LIKERT_5' | 'RISPOSTA_APERTA' | 'NPS' | 'SI_NO'>('LIKERT_5');
+  const [viewingSurvey, setViewingSurvey] = useState<{
+    title: string;
+    locked: boolean;
+    questions: { id: string; text: string }[];
+    responses: { id: string; submittedAt: string; answers: Record<string, string | string[]> }[];
+  } | null>(null);
 
   async function loadAll() {
     const [sRes, cRes] = await Promise.all([fetch('/api/surveys'), fetch('/api/companies')]);
@@ -55,6 +61,14 @@ export default function SurveysPage() {
       setTitle('');
       setQuestionText('');
       await loadAll();
+    }
+  }
+
+  async function handleViewResponses(survey: Survey) {
+    const res = await fetch(`/api/surveys/${survey.id}/responses`);
+    if (res.ok) {
+      const data = await res.json();
+      setViewingSurvey({ title: survey.title, ...data });
     }
   }
 
@@ -161,6 +175,12 @@ export default function SurveysPage() {
                   <ShieldCheck className="w-3 h-3" /> Anonima
                 </span>
               )}
+              <button
+                onClick={() => handleViewResponses(s)}
+                className="text-xs px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 flex items-center gap-1"
+              >
+                <BarChart2 className="w-3.5 h-3.5" /> Vedi risposte
+              </button>
               <a
                 href={`/s/${s.publicToken}`}
                 target="_blank"
@@ -173,6 +193,56 @@ export default function SurveysPage() {
           </div>
         ))}
       </div>
+
+      {viewingSurvey && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full max-h-[85vh] flex flex-col">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">
+                Risposte: {viewingSurvey.title}
+              </h3>
+              <button onClick={() => setViewingSurvey(null)} className="p-1 text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4">
+              {viewingSurvey.locked ? (
+                <p className="text-sm text-amber-700">
+                  I dettagli sono protetti fino al raggiungimento di 5 risposte per garantire l&apos;anonimato.
+                </p>
+              ) : viewingSurvey.responses.length === 0 ? (
+                <p className="text-sm text-slate-500">Nessuna risposta ancora ricevuta.</p>
+              ) : (
+                viewingSurvey.responses.map((r, idx) => (
+                  <div key={r.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-xs font-semibold text-slate-500">
+                      Risposta #{idx + 1} · {new Date(r.submittedAt).toLocaleString('it-IT')}
+                    </p>
+                    {viewingSurvey.questions.map((q) => {
+                      const ans = r.answers[q.id];
+                      const formatted = Array.isArray(ans) ? ans.join(', ') : ans || '—';
+                      async function handleViewResponses(survey: Survey) {
+    const res = await fetch(`/api/surveys/${survey.id}/responses`);
+    if (res.ok) {
+      const data = await res.json();
+      setViewingSurvey({ title: survey.title, ...data });
+    }
+  }
+
+  return (
+                        <div key={q.id} className="text-xs">
+                          <span className="font-medium text-slate-800">{q.text}: </span>
+                          <span className="text-slate-600">{formatted}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

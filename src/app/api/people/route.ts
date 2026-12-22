@@ -95,3 +95,34 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ person }, { status: 201 });
 }
+
+export async function DELETE(req: NextRequest) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
+
+  const id = req.nextUrl.searchParams.get('id');
+  if (!id) return NextResponse.json({ error: 'ID persona richiesto' }, { status: 400 });
+
+  const person = await prisma.person.findUnique({ where: { id } });
+  if (!person) return NextResponse.json({ error: 'Persona non trovata' }, { status: 404 });
+
+  const allowed = await getAuthorizedCompanyIds(user);
+  if (allowed !== 'ALL' && !allowed.includes(person.companyId)) {
+    return NextResponse.json({ error: 'Accesso negato' }, { status: 403 });
+  }
+
+  await prisma.person.delete({ where: { id } });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: user.userId,
+      companyId: person.companyId,
+      action: 'DELETE',
+      entity: 'Person',
+      entityId: id,
+      details: `Eliminata persona ${person.firstName} ${person.lastName}`,
+    },
+  });
+
+  return NextResponse.json({ ok: true });
+}

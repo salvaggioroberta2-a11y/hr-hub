@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, Trash2 } from 'lucide-react';
 
 interface Company {
   id: string;
@@ -89,6 +89,14 @@ export default function PeoplePage() {
       await loadData();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string, fullName: string) {
+    if (!confirm(`Confermi l'eliminazione definitiva di ${fullName}?`)) return;
+    const res = await fetch(`/api/people?id=${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await loadData();
     }
   }
 
@@ -201,6 +209,7 @@ export default function PeoplePage() {
                 <th className="px-4 py-3 font-medium">Azienda</th>
                 <th className="px-4 py-3 font-medium">Ruolo</th>
                 <th className="px-4 py-3 font-medium">Seniority</th>
+                <th className="px-4 py-3 font-medium text-right">Azioni</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -229,6 +238,15 @@ export default function PeoplePage() {
                       <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                         {p.seniority || 'N/D'}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        onClick={() => handleDelete(p.id, `${p.firstName} ${p.lastName}`)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-md"
+                        title="Elimina persona"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))

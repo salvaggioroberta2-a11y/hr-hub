@@ -107,7 +107,10 @@ export default function PeoplePage() {
     const res = await fetch('/api/people', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(editingPerson),
+      body: JSON.stringify({
+        ...editingPerson,
+        companyId: editingPerson.company.id,
+      }),
     });
     if (res.ok) {
       setEditingPerson(null);
@@ -291,6 +294,23 @@ export default function PeoplePage() {
               </button>
             </div>
             <form onSubmit={handleUpdate} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                required
+                value={editingPerson.company.id}
+                onChange={(e) => {
+                  const selected = companies.find((c) => c.id === e.target.value);
+                  if (selected) {
+                    setEditingPerson({ ...editingPerson, company: selected });
+                  }
+                }}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm sm:col-span-2"
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Azienda: {c.name}
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 required

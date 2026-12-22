@@ -132,7 +132,7 @@ export async function PATCH(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
 
   const body = await req.json();
-  const { id, firstName, lastName, email, roleTitle, seniority, managerName, buddyName } = body;
+  const { id, companyId, firstName, lastName, email, roleTitle, seniority, managerName, buddyName } = body;
   if (!id) return NextResponse.json({ error: 'ID persona richiesto' }, { status: 400 });
 
   const existing = await prisma.person.findUnique({ where: { id } });
@@ -142,10 +142,14 @@ export async function PATCH(req: NextRequest) {
   if (allowed !== 'ALL' && !allowed.includes(existing.companyId)) {
     return NextResponse.json({ error: 'Accesso negato' }, { status: 403 });
   }
+  if (companyId && allowed !== 'ALL' && !allowed.includes(companyId)) {
+    return NextResponse.json({ error: 'Accesso negato alla nuova azienda' }, { status: 403 });
+  }
 
   const updated = await prisma.person.update({
     where: { id },
     data: {
+      companyId: companyId || existing.companyId,
       firstName: firstName?.trim() || existing.firstName,
       lastName: lastName?.trim() || existing.lastName,
       email: email?.toLowerCase().trim() || existing.email,

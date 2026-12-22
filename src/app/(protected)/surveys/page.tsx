@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ClipboardList, Plus, Link as LinkIcon, ShieldCheck, BarChart2, X } from 'lucide-react';
+import { ClipboardList, Plus, Link as LinkIcon, ShieldCheck, BarChart2, X, Copy, Check } from 'lucide-react';
 
 interface Survey {
   id: string;
@@ -22,6 +22,7 @@ export default function SurveysPage() {
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [questionText, setQuestionText] = useState('');
   const [questionType, setQuestionType] = useState<'LIKERT_5' | 'RISPOSTA_APERTA' | 'NPS' | 'SI_NO'>('LIKERT_5');
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [viewingSurvey, setViewingSurvey] = useState<{
     title: string;
     locked: boolean;
@@ -70,6 +71,13 @@ export default function SurveysPage() {
       const data = await res.json();
       setViewingSurvey({ title: survey.title, ...data });
     }
+  }
+
+  function handleCopyLink(token: string) {
+    const url = `${window.location.origin}/s/${token}`;
+    navigator.clipboard.writeText(url);
+    setCopiedToken(token);
+    setTimeout(() => setCopiedToken(null), 2000);
   }
 
   return (
@@ -181,6 +189,20 @@ export default function SurveysPage() {
               >
                 <BarChart2 className="w-3.5 h-3.5" /> Vedi risposte
               </button>
+              <button
+                onClick={() => handleCopyLink(s.publicToken)}
+                className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1"
+              >
+                {copiedToken === s.publicToken ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Link copiato!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> Copia link
+                  </>
+                )}
+              </button>
               <a
                 href={`/s/${s.publicToken}`}
                 target="_blank"
@@ -227,6 +249,13 @@ export default function SurveysPage() {
       const data = await res.json();
       setViewingSurvey({ title: survey.title, ...data });
     }
+  }
+
+  function handleCopyLink(token: string) {
+    const url = `${window.location.origin}/s/${token}`;
+    navigator.clipboard.writeText(url);
+    setCopiedToken(token);
+    setTimeout(() => setCopiedToken(null), 2000);
   }
 
   return (

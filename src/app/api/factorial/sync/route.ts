@@ -36,9 +36,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const res = await fetch('https://api.factorialhr.com/api/v1/employees', {
+    const res = await fetch('https://api.factorialhr.com/api/2026-10-01/resources/employees/employees', {
       headers: {
-        Authorization: `Bearer ${company.factorialApiKey}`,
+        'x-api-key': company.factorialApiKey,
         Accept: 'application/json',
       },
     });
@@ -51,8 +51,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: msg }, { status: 502 });
     }
 
-    const employees = await res.json();
-    const list = Array.isArray(employees) ? employees : [];
+    const payload = await res.json();
+    const list = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
     let importedCount = 0;
 
     if (action === 'import') {

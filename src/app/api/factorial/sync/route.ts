@@ -59,13 +59,15 @@ export async function POST(req: NextRequest) {
       for (const emp of list) {
         const email = (emp.email || emp.login_email || '').toLowerCase().trim();
         if (!email) continue;
+        const roleTitle = (emp.role || emp.job_title || emp.position || '').trim() || null;
+
         await prisma.person.upsert({
           where: { companyId_email: { companyId: company.id, email } },
           update: {
             factorialId: String(emp.id),
             firstName: emp.first_name || 'Nome',
             lastName: emp.last_name || 'Cognome',
-            roleTitle: emp.role || undefined,
+            roleTitle: roleTitle || undefined,
           },
           create: {
             companyId: company.id,
@@ -73,9 +75,20 @@ export async function POST(req: NextRequest) {
             firstName: emp.first_name || 'Nome',
             lastName: emp.last_name || 'Cognome',
             email,
-            roleTitle: emp.role || null,
+            roleTitle,
           },
         });
+
+        if (roleTitle) {
+          const existingRole = await prisma.role.findFirst({
+            where: { companyId: company.id, name: roleTitle },
+          });
+          if (!existingRole) {
+            await prisma.role.create({
+              data: { companyId: company.id, name: roleTitle },
+            });
+          }
+        }
         importedCount++;
       }
     }

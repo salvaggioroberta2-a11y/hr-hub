@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { UserPlus, Trash2 } from 'lucide-react';
+import { UserPlus, Trash2, Pencil, X } from 'lucide-react';
 
 interface Company {
   id: string;
@@ -33,6 +33,7 @@ export default function PeoplePage() {
   const [seniority, setSeniority] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [editingPerson, setEditingPerson] = useState<Person | null>(null);
 
   async function loadData(selectedCompanyId = filterCompanyId) {
     setLoading(true);
@@ -96,6 +97,20 @@ export default function PeoplePage() {
     if (!confirm(`Confermi l'eliminazione definitiva di ${fullName}?`)) return;
     const res = await fetch(`/api/people?id=${id}`, { method: 'DELETE' });
     if (res.ok) {
+      await loadData();
+    }
+  }
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPerson) return;
+    const res = await fetch('/api/people', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editingPerson),
+    });
+    if (res.ok) {
+      setEditingPerson(null);
       await loadData();
     }
   }
@@ -239,7 +254,14 @@ export default function PeoplePage() {
                         {p.seniority || 'N/D'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right space-x-1">
+                      <button
+                        onClick={() => setEditingPerson(p)}
+                        className="p-1.5 text-slate-400 hover:text-slate-900 rounded-md"
+                        title="Modifica profilo"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={() => handleDelete(p.id, `${p.firstName} ${p.lastName}`)}
                         className="p-1.5 text-slate-400 hover:text-red-600 rounded-md"
@@ -255,6 +277,80 @@ export default function PeoplePage() {
           </table>
         </div>
       </div>
+
+      {editingPerson && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">Modifica Profilo</h3>
+              <button
+                onClick={() => setEditingPerson(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdate} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Nome"
+                value={editingPerson.firstName}
+                onChange={(e) => setEditingPerson({ ...editingPerson, firstName: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Cognome"
+                value={editingPerson.lastName}
+                onChange={(e) => setEditingPerson({ ...editingPerson, lastName: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email"
+                value={editingPerson.email}
+                onChange={(e) => setEditingPerson({ ...editingPerson, email: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm sm:col-span-2"
+              />
+              <input
+                type="text"
+                placeholder="Ruolo professionale"
+                value={editingPerson.roleTitle || ''}
+                onChange={(e) => setEditingPerson({ ...editingPerson, roleTitle: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <select
+                value={editingPerson.seniority || ''}
+                onChange={(e) => setEditingPerson({ ...editingPerson, seniority: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="">Seniority</option>
+                <option value="JUNIOR">Junior</option>
+                <option value="MIDDLE">Middle</option>
+                <option value="SENIOR">Senior</option>
+              </select>
+              <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPerson(null)}
+                  className="px-4 py-2 border border-slate-300 text-sm rounded-lg"
+                >
+                  Annulla
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
+                >
+                  Salva modifiche
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

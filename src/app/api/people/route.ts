@@ -126,3 +126,46 @@ export async function DELETE(req: NextRequest) {
 
   return NextResponse.json({ ok: true });
 }
+
+export async function PATCH(req: NextRequest) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: 'Non autenticato' }, { status: 401 });
+
+  const body = await req.json();
+  const { id, firstName, lastName, email, roleTitle, seniority, managerName, buddyName } = body;
+  if (!id) return NextResponse.json({ error: 'ID persona richiesto' }, { status: 400 });
+
+  const existing = await prisma.person.findUnique({ where: { id } });
+  if (!existing) return NextResponse.json({ error: 'Persona non trovata' }, { status: 404 });
+
+  const allowed = await getAuthorizedCompanyIds(user);
+  if (allowed !== 'ALL' && !allowed.includes(existing.companyId)) {
+    return NextResponse.json({ error: 'Accesso negato' }, { status: 403 });
+  }
+
+  const updated = await prisma.person.update({
+    where: { id },
+    data: {
+      firstName: firstName?.trim() || existing.firstName,
+      lastName: lastName?.trim() || existing.lastName,
+      email: email?.toLowerCase().trim() || existing.email,
+      roleTitle: roleTitle !== undefined ? (roleTitle?.trim() || null) : existing.roleTitle,
+      seniority: seniority !== undefined ? (seniority || null) : existing.seniority,
+      managerName: managerName !== undefined ? (managerName?.trim() || null) : existing.managerName,
+      buddyName: buddyName !== undefined ? (buddyName?.trim() || null) : existing.buddyName,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: user.userId,
+      companyId: updated.companyId,
+      action: 'UPDATE',
+      entity: 'Person',
+      entityId: updated.id,
+      details: `Aggiornato profilo di ${updated.firstName} ${updated.lastName}`,
+    },
+  });
+
+  return NextResponse.json({ person: updated });
+}
